@@ -26,6 +26,7 @@
 
   const nameInput     = document.getElementById("nameInput");
   const addNameBtn    = document.getElementById("addNameBtn");
+  const clearNamesBtn = document.getElementById("clearNamesBtn");
   const nameList      = document.getElementById("nameList");
   const namesHint     = document.getElementById("namesHint");
 
@@ -45,7 +46,7 @@
   let isSpinning = false;
   let numberSubmode = "classic"; // 'classic' | 'custom'
 
-  let names = ["Alex", "Sam", "Jordan", "Taylor", "Morgan", "Casey"];
+  let names = [];
 
   const COLORS = [
     { name: "Red",    hex: "#ff3b30" },
@@ -58,8 +59,8 @@
     { name: "Cyan",   hex: "#00c7ff" }
   ];
 
-  // Standard European roulette wheel order
-  const EURO_ORDER = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+  // Classic roulette wheel order for 0 through 10
+  const EURO_ORDER = [0,1,2,3,4,5,6,7,8,9,10];
   const RED_NUMBERS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
 
   function numberColor(n){
@@ -120,7 +121,10 @@
     void wheelInner.offsetHeight;
     wheelInner.style.transition = "";
 
-    if (mode === "names") renderNameList();
+    if (mode === "names") {
+      renderNameList();
+      nameInput.focus();
+    }
     if (mode === "colors") renderSwatches();
 
     rebuildWheel();
@@ -135,6 +139,7 @@
 
   /* ---------------- NAMES panel ---------------- */
   addNameBtn.addEventListener("click", addName);
+  clearNamesBtn.addEventListener("click", clearNames);
   nameInput.addEventListener("keydown", e => { if (e.key === "Enter") addName(); });
 
   function addName(){
@@ -158,6 +163,13 @@
     updateSpinAvailability();
   }
 
+  function clearNames(){
+    names = [];
+    renderNameList();
+    rebuildWheel();
+    updateSpinAvailability();
+  }
+
   function renderNameList(){
     nameList.innerHTML = "";
     names.forEach((n, idx) => {
@@ -172,6 +184,7 @@
       li.appendChild(rm);
       nameList.appendChild(li);
     });
+    clearNamesBtn.disabled = names.length === 0;
     namesHint.textContent = names.length < 2
       ? "Add at least two names to spin."
       : `${names.length} names on the wheel.`;
