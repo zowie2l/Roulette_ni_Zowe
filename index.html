@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Gilded Wheel &mdash; Roulette Parlour</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="lounge">
+
+  <!-- MARQUEE HEADER -->
+  <header class="marquee">
+    <div class="marquee__bulbs" aria-hidden="true"></div>
+    <h1 class="marquee__title">THE GILDED WHEEL</h1>
+    <p class="marquee__subtitle">choose your table &middot; place your fate</p>
+    <div class="marquee__bulbs" aria-hidden="true"></div>
+  </header>
+
+  <!-- SELECTION SCREEN -->
+  <section id="selectScreen" class="select-screen">
+    <p class="select-screen__eyebrow">Three tables are open tonight</p>
+
+    <div class="plaques">
+      <button class="plaque" data-mode="names">
+        <span class="plaque__icon">
+          <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="22" r="11" stroke="currentColor" stroke-width="3"/><path d="M10 54c3-13 12-19 22-19s19 6 22 19" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        </span>
+        <span class="plaque__label">Names</span>
+        <span class="plaque__desc">Spin a guest list. Pick who goes first, who pays, who's it.</span>
+        <span class="plaque__cta">Enter table &rarr;</span>
+      </button>
+
+      <button class="plaque" data-mode="numbers">
+        <span class="plaque__icon">
+          <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="24" stroke="currentColor" stroke-width="3"/><path d="M32 32 L32 14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M32 32 L45 39" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        </span>
+        <span class="plaque__label">Numbers</span>
+        <span class="plaque__desc">A true European wheel, 0 through 36, or set your own range.</span>
+        <span class="plaque__cta">Enter table &rarr;</span>
+      </button>
+
+      <button class="plaque" data-mode="colors">
+        <span class="plaque__icon">
+          <svg viewBox="0 0 64 64" fill="none"><path d="M32 8 L54 46 H10 Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="34" r="6" stroke="currentColor" stroke-width="3"/></svg>
+        </span>
+        <span class="plaque__label">Colors</span>
+        <span class="plaque__desc">Eight hues on the felt. Let chance paint the winner.</span>
+        <span class="plaque__cta">Enter table &rarr;</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- GAME SCREEN -->
+  <section id="gameScreen" class="game-screen" hidden>
+    <div class="game-screen__top">
+      <button id="backBtn" class="ghost-btn">&larr; Leave table</button>
+      <h2 id="gameTitle" class="game-screen__title"></h2>
+      <span class="game-screen__spacer" aria-hidden="true"></span>
+    </div>
+
+    <div class="table-floor">
+
+      <!-- WHEEL COLUMN -->
+      <div class="wheel-column">
+        <div class="wheel-rig">
+          <div class="wheel-rig__bulbs" id="rigBulbs" aria-hidden="true"></div>
+          <div class="wheel-pointer"></div>
+          <div class="wheel-outer">
+            <div class="wheel-inner" id="wheelInner"></div>
+            <div class="wheel-hub">
+              <span id="hubNumber">?</span>
+            </div>
+          </div>
+        </div>
+
+        <button id="spinBtn" class="spin-btn">
+          <span>SPIN</span>
+        </button>
+
+        <div class="result-card" id="resultCard" hidden>
+          <p class="result-card__eyebrow">The wheel has spoken</p>
+          <p class="result-card__value" id="resultValue"></p>
+        </div>
+      </div>
+
+      <!-- CONTROLS COLUMN -->
+      <div class="controls-column">
+
+        <!-- NAMES PANEL -->
+        <div class="panel" id="namesPanel" hidden>
+          <h3 class="panel__title">Guest list</h3>
+          <div class="panel__row">
+            <input id="nameInput" class="panel__input" type="text" placeholder="Add a name&hellip;" maxlength="20">
+            <button id="addNameBtn" class="chip-btn">Add</button>
+          </div>
+          <ul class="chip-list" id="nameList"></ul>
+          <p class="panel__hint" id="namesHint"></p>
+        </div>
+
+        <!-- NUMBERS PANEL -->
+        <div class="panel" id="numbersPanel" hidden>
+          <h3 class="panel__title">Wheel style</h3>
+          <div class="toggle-group" id="numberModeToggle">
+            <button class="toggle-btn is-active" data-numbermode="classic">Classic 0&ndash;36</button>
+            <button class="toggle-btn" data-numbermode="custom">Custom range</button>
+          </div>
+
+          <div class="panel__row panel__row--custom" id="customRangeRow" hidden>
+            <label class="field">
+              <span>Min</span>
+              <input id="minInput" type="number" value="1">
+            </label>
+            <label class="field">
+              <span>Max</span>
+              <input id="maxInput" type="number" value="100">
+            </label>
+          </div>
+          <p class="panel__hint">Classic mode spins a real European wheel &mdash; green zero, red and black. Custom mode shows every number in your range, or an evenly spaced sample of it if the range is very wide.</p>
+        </div>
+
+        <!-- COLORS PANEL -->
+        <div class="panel" id="colorsPanel" hidden>
+          <h3 class="panel__title">Palette on the felt</h3>
+          <ul class="swatch-list" id="swatchList"></ul>
+          <p class="panel__hint">Every spin lands on one of the eight house colors.</p>
+        </div>
+
+        <div class="history">
+          <h3 class="panel__title">Recent spins</h3>
+          <ul class="history__list" id="historyList">
+            <li class="history__empty">Nothing yet &mdash; give it a spin.</li>
+          </ul>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>

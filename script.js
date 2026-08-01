@@ -1,0 +1,428 @@
+/* ============================================================
+   THE GILDED WHEEL — app logic
+   Three roulette modes (names / numbers / colors) sharing one
+   physical wheel component.
+   ============================================================ */
+
+(() => {
+  "use strict";
+
+  /* ---------------- element refs ---------------- */
+  const selectScreen = document.getElementById("selectScreen");
+  const gameScreen    = document.getElementById("gameScreen");
+  const gameTitle     = document.getElementById("gameTitle");
+  const backBtn       = document.getElementById("backBtn");
+
+  const wheelInner    = document.getElementById("wheelInner");
+  const hubNumber     = document.getElementById("hubNumber");
+  const spinBtn       = document.getElementById("spinBtn");
+  const resultCard    = document.getElementById("resultCard");
+  const resultValue   = document.getElementById("resultValue");
+  const historyList   = document.getElementById("historyList");
+
+  const namesPanel    = document.getElementById("namesPanel");
+  const numbersPanel  = document.getElementById("numbersPanel");
+  const colorsPanel   = document.getElementById("colorsPanel");
+
+  const nameInput     = document.getElementById("nameInput");
+  const addNameBtn    = document.getElementById("addNameBtn");
+  const nameList      = document.getElementById("nameList");
+  const namesHint     = document.getElementById("namesHint");
+
+  const numberModeToggle = document.getElementById("numberModeToggle");
+  const customRangeRow   = document.getElementById("customRangeRow");
+  const minInput       = document.getElementById("minInput");
+  const maxInput        = document.getElementById("maxInput");
+
+  const swatchList    = document.getElementById("swatchList");
+
+  const confettiCanvas = document.getElementById("confettiCanvas");
+  const ctx = confettiCanvas.getContext("2d");
+
+  /* ---------------- state ---------------- */
+  let currentMode = null;        // 'names' | 'numbers' | 'colors'
+  let currentRotation = 0;       // cumulative wheel rotation, degrees
+  let isSpinning = false;
+  let numberSubmode = "classic"; // 'classic' | 'custom'
+
+  let names = ["Alex", "Sam", "Jordan", "Taylor", "Morgan", "Casey"];
+
+  const COLORS = [
+    { name: "Red",    hex: "#ff3b30" },
+    { name: "Yellow", hex: "#f4d03f" },
+    { name: "Green",  hex: "#2ecc71" },
+    { name: "Blue",   hex: "#3b82f6" },
+    { name: "Purple", hex: "#8e44ad" },
+    { name: "Orange", hex: "#ff8c00" },
+    { name: "Pink",   hex: "#ff5e7a" },
+    { name: "Cyan",   hex: "#00c7ff" }
+  ];
+
+  // Standard European roulette wheel order
+  const EURO_ORDER = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+  const RED_NUMBERS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+
+  function numberColor(n){
+    if (n === 0) return "#1f8a4c";              // green
+    return RED_NUMBERS.has(n) ? "#c81e3a" : "#141414"; // red / black
+  }
+
+  // Assigns colors from `palette` to `count` slots so that no two
+  // neighboring slots share a color — including the seam where the
+  // last slice wraps back around to touch the first one.
+  function assignColorsNoAdjacent(count, palette){
+    if (count <= 0) return [];
+    const colors = [];
+    for (let i = 0; i < count; i++){
+      const prev = colors[i - 1];
+      let candidate = palette[i % palette.length];
+      if (candidate === prev){
+        candidate = palette.find(c => c !== prev) || candidate;
+      }
+      colors.push(candidate);
+    }
+    // fix the wraparound seam between the last slice and the first
+    if (count > 1 && colors[count - 1] === colors[0]){
+      const prev = colors[count - 2];
+      const next = colors[0];
+      const alt = palette.find(c => c !== prev && c !== next);
+      if (alt) colors[count - 1] = alt;
+    }
+    return colors;
+  }
+
+  /* ---------------- mode selection ---------------- */
+  document.querySelectorAll(".plaque").forEach(btn => {
+    btn.addEventListener("click", () => openMode(btn.dataset.mode));
+  });
+
+  backBtn.addEventListener("click", closeMode);
+
+  function openMode(mode){
+    currentMode = mode;
+    selectScreen.hidden = true;
+    gameScreen.hidden = false;
+
+    namesPanel.hidden   = mode !== "names";
+    numbersPanel.hidden = mode !== "numbers";
+    colorsPanel.hidden  = mode !== "colors";
+
+    const titles = { names: "Names Table", numbers: "Numbers Table", colors: "Colors Table" };
+    gameTitle.textContent = titles[mode];
+
+    resultCard.hidden = true;
+    hubNumber.textContent = "?";
+    hubNumber.style.fontSize = "";
+    currentRotation = 0;
+    wheelInner.style.transition = "none";
+    wheelInner.style.transform = "rotate(0deg)";
+    // force reflow so the next transition re-enables cleanly
+    void wheelInner.offsetHeight;
+    wheelInner.style.transition = "";
+
+    if (mode === "names") renderNameList();
+    if (mode === "colors") renderSwatches();
+
+    rebuildWheel();
+    updateSpinAvailability();
+  }
+
+  function closeMode(){
+    gameScreen.hidden = true;
+    selectScreen.hidden = false;
+    currentMode = null;
+  }
+
+  /* ---------------- NAMES panel ---------------- */
+  addNameBtn.addEventListener("click", addName);
+  nameInput.addEventListener("keydown", e => { if (e.key === "Enter") addName(); });
+
+  function addName(){
+    const val = nameInput.value.trim();
+    if (!val) return;
+    if (names.length >= 24){
+      namesHint.textContent = "That's plenty of guests for one wheel (24 max).";
+      return;
+    }
+    names.push(val);
+    nameInput.value = "";
+    renderNameList();
+    rebuildWheel();
+    updateSpinAvailability();
+  }
+
+  function removeName(idx){
+    names.splice(idx, 1);
+    renderNameList();
+    rebuildWheel();
+    updateSpinAvailability();
+  }
+
+  function renderNameList(){
+    nameList.innerHTML = "";
+    names.forEach((n, idx) => {
+      const li = document.createElement("li");
+      li.className = "chip";
+      li.innerHTML = `<span>${escapeHtml(n)}</span>`;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.setAttribute("aria-label", `Remove ${n}`);
+      rm.textContent = "×";
+      rm.addEventListener("click", () => removeName(idx));
+      li.appendChild(rm);
+      nameList.appendChild(li);
+    });
+    namesHint.textContent = names.length < 2
+      ? "Add at least two names to spin."
+      : `${names.length} names on the wheel.`;
+  }
+
+  /* ---------------- NUMBERS panel ---------------- */
+  numberModeToggle.addEventListener("click", e => {
+    const btn = e.target.closest(".toggle-btn");
+    if (!btn) return;
+    numberSubmode = btn.dataset.numbermode;
+    numberModeToggle.querySelectorAll(".toggle-btn").forEach(b =>
+      b.classList.toggle("is-active", b === btn)
+    );
+    customRangeRow.hidden = numberSubmode !== "custom";
+    rebuildWheel();
+    updateSpinAvailability();
+  });
+
+  [minInput, maxInput].forEach(inp => inp.addEventListener("change", () => {
+    if (numberSubmode === "custom"){
+      rebuildWheel();
+      updateSpinAvailability();
+    }
+  }));
+
+  /* ---------------- COLORS panel ---------------- */
+  function renderSwatches(){
+    swatchList.innerHTML = "";
+    COLORS.forEach(c => {
+      const li = document.createElement("li");
+      li.className = "swatch";
+      li.style.background = c.hex;
+      li.textContent = c.name;
+      swatchList.appendChild(li);
+    });
+  }
+
+  const NAME_PALETTE = ["#c81e3a", "#141414", "#1f8a4c", "#c9932a"];
+  const CUSTOM_PALETTE = ["#c81e3a", "#141414", "#c9932a", "#1f8a4c"];
+  const MAX_NUMBER_SEGMENTS = 60; // keeps slices readable and the DOM light
+
+  function customRange(){
+    const min = Math.min(Number(minInput.value), Number(maxInput.value));
+    const max = Math.max(Number(minInput.value), Number(maxInput.value));
+    return { min, max, size: max - min + 1 };
+  }
+
+  // Builds the custom-range wheel. Every segment always shows a real number:
+  // if the range fits, one segment per integer; if it's wider than the
+  // readable cap, an evenly-spaced sample across the full range instead
+  // (still real numbers, just not every single one).
+  function customNumberSegments(){
+    const { min, max, size } = customRange();
+    let values;
+    if (size <= MAX_NUMBER_SEGMENTS){
+      values = Array.from({ length: size }, (_, i) => min + i);
+    } else {
+      const set = new Set();
+      for (let i = 0; i < MAX_NUMBER_SEGMENTS; i++){
+        set.add(Math.round(min + (i * (max - min)) / (MAX_NUMBER_SEGMENTS - 1)));
+      }
+      values = Array.from(set).sort((a, b) => a - b);
+    }
+    const colors = assignColorsNoAdjacent(values.length, CUSTOM_PALETTE);
+    return values.map((v, i) => ({ label: String(v), color: colors[i] }));
+  }
+
+  /* ---------------- wheel construction ---------------- */
+  function currentSegments(){
+    if (currentMode === "names"){
+      const colors = assignColorsNoAdjacent(names.length, NAME_PALETTE);
+      return names.map((n, i) => ({ label: n, color: colors[i] }));
+    }
+    if (currentMode === "colors"){
+      return COLORS.map(c => ({ label: c.name, color: c.hex }));
+    }
+    // numbers
+    if (numberSubmode === "classic"){
+      return EURO_ORDER.map(n => ({ label: String(n), color: numberColor(n) }));
+    }
+    return customNumberSegments();
+  }
+
+  function rebuildWheel(){
+    const segments = currentSegments();
+    wheelInner.innerHTML = "";
+
+    if (segments.length === 0){
+      wheelInner.style.background = "var(--felt)";
+      return;
+    }
+
+    const step = 360 / segments.length;
+    let stops = [];
+    segments.forEach((seg, i) => {
+      const start = (i * step).toFixed(3);
+      const end = ((i + 1) * step).toFixed(3);
+      stops.push(`${seg.color} ${start}deg ${end}deg`);
+    });
+    wheelInner.style.background = `conic-gradient(${stops.join(",")})`;
+
+    if (currentMode !== "colors"){
+      segments.forEach((seg, i) => {
+        if (!seg.label) return;
+        const mid = i * step + step / 2;
+        const label = document.createElement("div");
+        label.className = "wheel-slice-label";
+        // label div is pivoted at the wheel's exact center (see CSS transform-origin),
+        // so a single rotate places it radially along its slice — no counter-rotate needed.
+        label.style.transform = `rotate(${mid - 90}deg)`;
+        label.style.fontSize = seg.label.length > 10 ? "0.58rem" : segments.length > 40 ? "0.56rem" : segments.length > 24 ? "0.62rem" : "0.72rem";
+        const span = document.createElement("span");
+        span.textContent = seg.label;
+        label.appendChild(span);
+        wheelInner.appendChild(label);
+      });
+    }
+  }
+
+  /* ---------------- spin availability ---------------- */
+  function updateSpinAvailability(){
+    let ok = true;
+    if (currentMode === "names") ok = names.length >= 2;
+    if (currentMode === "numbers" && numberSubmode === "custom"){
+      ok = Number(minInput.value) < Number(maxInput.value);
+    }
+    spinBtn.disabled = !ok || isSpinning;
+  }
+
+  /* ---------------- spin logic ---------------- */
+  spinBtn.addEventListener("click", spin);
+
+  function spin(){
+    if (isSpinning || !currentMode) return;
+    updateSpinAvailability();
+    if (spinBtn.disabled) return;
+
+    isSpinning = true;
+    spinBtn.disabled = true;
+    resultCard.hidden = true;
+
+    const segments = currentSegments();
+    const n = segments.length;
+    const winnerIndex = Math.floor(Math.random() * n);
+    const step = 360 / n;
+    const winnerMid = winnerIndex * step + step / 2;
+
+    const normalizedCurrent = ((currentRotation % 360) + 360) % 360;
+    const fullSpins = 6 + Math.floor(Math.random() * 3); // 6-8 extra spins
+    const delta = (((360 - winnerMid) - normalizedCurrent) + 360 * 100) % 360;
+    currentRotation += fullSpins * 360 + delta;
+
+    wheelInner.style.transform = `rotate(${currentRotation}deg)`;
+
+    hubNumber.textContent = "…";
+
+    const onDone = () => {
+      wheelInner.removeEventListener("transitionend", onDone);
+      const winner = segments[winnerIndex];
+      finishSpin(winner.label, winner.color);
+    };
+    wheelInner.addEventListener("transitionend", onDone);
+  }
+
+  function finishSpin(label, color){
+    isSpinning = false;
+    updateSpinAvailability();
+
+    hubNumber.textContent = label;
+    if (currentMode === "names"){
+      hubNumber.style.fontSize = label.length > 10 ? "0.7rem" : label.length > 6 ? "0.85rem" : "1.1rem";
+    } else if (currentMode === "colors"){
+      hubNumber.style.fontSize = "0.95rem";
+    } else if (currentMode === "numbers"){
+      hubNumber.style.fontSize = "1rem";
+    }
+
+    resultValue.textContent = label;
+    resultCard.hidden = false;
+    resultCard.style.animation = "none";
+    void resultCard.offsetHeight;
+    resultCard.style.animation = "";
+
+    addHistory(label, color);
+    burstConfetti(color);
+  }
+
+  /* ---------------- history ---------------- */
+  function addHistory(label, color){
+    if (historyList.querySelector(".history__empty")){
+      historyList.innerHTML = "";
+    }
+    const li = document.createElement("li");
+    li.className = "history__item";
+    li.innerHTML = `<span class="swatch-dot" style="background:${color}"></span>${escapeHtml(label)}`;
+    historyList.prepend(li);
+    while (historyList.children.length > 10){
+      historyList.removeChild(historyList.lastChild);
+    }
+  }
+
+  /* ---------------- confetti ---------------- */
+  function resizeCanvas(){
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  function burstConfetti(seedColor){
+    const palette = [seedColor, "#d4af37", "#f4d374", "#f3ead2"];
+    const particles = Array.from({ length: 70 }, () => ({
+      x: confettiCanvas.width / 2,
+      y: confettiCanvas.height * 0.35,
+      vx: (Math.random() - 0.5) * 12,
+      vy: Math.random() * -10 - 4,
+      size: 4 + Math.random() * 4,
+      color: palette[Math.floor(Math.random() * palette.length)],
+      life: 0
+    }));
+
+    let frame = 0;
+    const maxFrames = 90;
+
+    function tick(){
+      ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      particles.forEach(p => {
+        p.vy += 0.35; // gravity
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life++;
+        ctx.globalAlpha = Math.max(0, 1 - frame / maxFrames);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+      });
+      ctx.globalAlpha = 1;
+      frame++;
+      if (frame < maxFrames){
+        requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------------- utils ---------------- */
+  function escapeHtml(str){
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+})();
