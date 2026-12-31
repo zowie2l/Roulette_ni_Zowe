@@ -613,6 +613,68 @@ input{ font-family: inherit; }
   display:inline-block;
 }
 
+/* hidden must win over display:flex rules */
+[hidden]{ display:none !important; }
+
+/* ---------- editable name chips ---------- */
+.chip .chip__name{ color: var(--cream); font-size: inherit; padding: 0; }
+.chip .chip__name:hover{ color: var(--gold-bright); }
+.chip__edit{
+  width: 13ch;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--gold);
+  color: var(--cream);
+  font-size: inherit;
+}
+.chip button:disabled, .toggle-btn:disabled{ opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- spin options ---------- */
+.spin-options{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap: 12px;
+  width: min(320px, 100%);
+  font-size: 0.8rem;
+  color: var(--cream-dim);
+}
+.check{ display:flex; align-items:center; gap: 8px; cursor: pointer; }
+.check input, .delay input{ accent-color: var(--gold); }
+.delay{ display:flex; flex-direction:column; align-items:center; gap: 6px; width:100%; }
+.delay input{ width:100%; }
+.spin-options__status{ margin:0; min-height: 1.2em; font-size: 0.8rem; color: var(--gold-bright); }
+
+/* ---------- winner popup ---------- */
+.popup{
+  position: fixed;
+  inset: 0;
+  z-index: 900;              /* below the confetti canvas */
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding: 20px;
+  background: rgba(0,0,0,0.7);
+}
+.popup__card{
+  width: min(360px, 100%);
+  text-align:center;
+  padding: 28px 24px;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, var(--felt), var(--felt-dark));
+  box-shadow: var(--shadow-deep);
+  animation: pop-in 0.3s ease;
+}
+.popup__value{
+  margin: 8px 0 14px;
+  font-family: var(--font-serif);
+  font-size: 2.4rem;
+  color: var(--gold-bright);
+  overflow-wrap: anywhere;
+}
+.popup__actions{ display:flex; justify-content:center; gap: 10px; margin-top: 8px; }
+
 /* confetti */
 #confettiCanvas{
   position: fixed;
