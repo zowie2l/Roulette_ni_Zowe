@@ -81,6 +81,20 @@
           <span>SPIN</span>
         </button>
 
+        <!-- SPIN OPTIONS -->
+        <div class="spin-options">
+          <label class="check">
+            <input type="checkbox" id="popupToggle" checked>
+            <span>Show winner popup</span>
+          </label>
+          <label class="delay">
+            <span>Auto roll wait: <strong id="delayValue">3s</strong></span>
+            <input type="range" id="delayInput" min="1" max="10" step="1" value="3">
+          </label>
+          <button type="button" id="autoBtn" class="chip-btn chip-btn--ghost">Start auto roll</button>
+          <p class="spin-options__status" id="autoStatus" aria-live="polite"></p>
+        </div>
+
         <div class="result-card" id="resultCard" hidden>
           <p class="result-card__eyebrow">The wheel has spoken</p>
           <p class="result-card__value" id="resultValue"></p>
@@ -140,6 +154,19 @@
       </div>
     </div>
   </section>
+
+  <!-- WINNER POPUP -->
+  <div class="popup" id="winnerPopup" role="dialog" aria-modal="true" aria-labelledby="popupValue" hidden>
+    <div class="popup__card">
+      <p class="result-card__eyebrow">We have a winner</p>
+      <p class="popup__value" id="popupValue"></p>
+      <p class="spin-options__status" id="popupStatus"></p>
+      <div class="popup__actions">
+        <button type="button" id="popupClose" class="chip-btn">Close</button>
+        <button type="button" id="popupStop" class="chip-btn chip-btn--ghost" hidden>Stop auto roll</button>
+      </div>
+    </div>
+  </div>
 
   <canvas id="confettiCanvas" aria-hidden="true"></canvas>
 
