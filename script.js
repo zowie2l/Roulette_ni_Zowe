@@ -51,7 +51,14 @@
   const autoBtn       = document.getElementById("autoBtn");
   const autoStatus    = document.getElementById("autoStatus");
 
+  const lmsToggle     = document.getElementById("lmsToggle");
+  const lmsStatus     = document.getElementById("lmsStatus");
+  const newRoundBtn   = document.getElementById("newRoundBtn");
+  const resultEyebrow = document.getElementById("resultEyebrow");
+  const popupEyebrow  = document.getElementById("popupEyebrow");
+
   /* ---------------- state ---------------- */
+  const out = new Set();         // positions knocked out in last man standing
   let autoRolling = false;
   let autoTimer = null;          // countdown between auto spins
   let pendingSpin = null;        // transitionend handler of the running spin
@@ -79,8 +86,8 @@
   const RED_NUMBERS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
 
   function numberColor(n){
-    if (n === 0) return "#1f8a4c";              // green
-    return RED_NUMBERS.has(n) ? "#c81e3a" : "#141414"; // red / black
+    if (n === 0) return "#00875a";              // green
+    return RED_NUMBERS.has(n) ? "#d6195e" : "#111a33"; // red / black
   }
 
   // Assigns colors from `palette` to `count` slots so that no two
@@ -117,6 +124,7 @@
   function openMode(mode){
     autoStatus.textContent = "";
     currentMode = mode;
+    out.clear();
     selectScreen.hidden = true;
     gameScreen.hidden = false;
 
@@ -143,6 +151,7 @@
     }
     if (mode === "colors") renderSwatches();
 
+    markOut();
     rebuildWheel();
     updateSpinAvailability();
   }
@@ -175,6 +184,7 @@
       return;
     }
     names.push(val);
+    out.clear();
     nameInput.value = "";
     renderNameList();
     rebuildWheel();
@@ -183,6 +193,7 @@
 
   function removeName(idx){
     names.splice(idx, 1);
+    out.clear();
     renderNameList();
     rebuildWheel();
     updateSpinAvailability();
@@ -190,6 +201,7 @@
 
   function clearNames(){
     names = [];
+    out.clear();
     renderNameList();
     rebuildWheel();
     updateSpinAvailability();
@@ -224,6 +236,7 @@
       li.append(label, rm);
       nameList.appendChild(li);
     });
+    markOut();
     clearNamesBtn.disabled = names.length === 0 || isSpinning;
     namesHint.textContent = names.length < 2
       ? "Add at least two names to spin."
@@ -268,6 +281,7 @@
     const btn = e.target.closest(".toggle-btn");
     if (!btn) return;
     numberSubmode = btn.dataset.numbermode;
+    out.clear();
     numberModeToggle.querySelectorAll(".toggle-btn").forEach(b =>
       b.classList.toggle("is-active", b === btn)
     );
@@ -278,6 +292,7 @@
 
   [minInput, maxInput].forEach(inp => inp.addEventListener("change", () => {
     if (numberSubmode === "custom"){
+      out.clear();
       rebuildWheel();
       updateSpinAvailability();
     }
@@ -295,8 +310,8 @@
     });
   }
 
-  const NAME_PALETTE = ["#c81e3a", "#141414", "#1f8a4c", "#c9932a"];
-  const CUSTOM_PALETTE = ["#c81e3a", "#141414", "#c9932a", "#1f8a4c"];
+  const NAME_PALETTE = ["#0077b6", "#111a33", "#7b2cbf", "#00806e"];
+  const CUSTOM_PALETTE = ["#0077b6", "#111a33", "#7b2cbf", "#00806e"];
   const MAX_NUMBER_SEGMENTS = 60; // keeps slices readable and the DOM light
 
   function customRange(){
@@ -326,7 +341,20 @@
   }
 
   /* ---------------- wheel construction ---------------- */
+  // What is still on the wheel. `id` is the position in the full list.
   function currentSegments(){
+    const left = allSegments()
+      .map((seg, id) => ({ ...seg, id }))
+      .filter(seg => !out.has(seg.id));
+    // recolor so neighbors never match after a slice is removed
+    if (out.size && currentMode === "names"){
+      const colors = assignColorsNoAdjacent(left.length, NAME_PALETTE);
+      left.forEach((seg, i) => { seg.color = colors[i]; });
+    }
+    return left;
+  }
+
+  function allSegments(){
     if (currentMode === "names"){
       const colors = assignColorsNoAdjacent(names.length, NAME_PALETTE);
       return names.map((n, i) => ({ label: n, color: colors[i] }));
@@ -384,6 +412,7 @@
     if (currentMode === "numbers" && numberSubmode === "custom"){
       ok = Number(minInput.value) < Number(maxInput.value);
     }
+    if (lmsToggle.checked && currentMode) ok = ok && currentSegments().length >= 2;
     spinBtn.disabled = !ok || isSpinning || autoRolling;
     autoBtn.disabled = !ok && !autoRolling;
     if (!ok && autoRolling) stopAuto();
@@ -394,6 +423,7 @@
     // no changing the wheel while it is turning
     document.querySelectorAll(".controls-column .panel button, .controls-column .panel input")
       .forEach(el => { el.disabled = value; });
+    lmsToggle.disabled = value;
     clearNamesBtn.disabled = value || names.length === 0;
     updateSpinAvailability();
   }
@@ -408,6 +438,7 @@
     if (spinBtn.disabled && !autoRolling) return;
 
     closePopup();
+    if (lmsToggle.checked) rebuildWheel();
     autoStatus.textContent = autoRolling ? "Auto rolling…" : "";
     setSpinning(true);
     resultCard.hidden = true;
@@ -432,14 +463,23 @@
       wheelInner.removeEventListener("transitionend", onDone);
       pendingSpin = null;
       const winner = segments[winnerIndex];
-      finishSpin(winner.label, winner.color);
+      // read the label now, so it matches the current list
+      finishSpin(winner.label, winner.color, winner.id);
     };
     pendingSpin = onDone;
     wheelInner.addEventListener("transitionend", onDone);
   }
 
-  function finishSpin(label, color){
+  function finishSpin(label, color, id){
+    const lms = lmsToggle.checked;
+    let champion = null;
+    if (lms){
+      out.add(id);
+      const left = currentSegments();
+      if (left.length === 1) champion = left[0];
+    }
     setSpinning(false);
+    markOut();
 
     hubNumber.textContent = label;
     if (currentMode === "names"){
@@ -450,15 +490,27 @@
       hubNumber.style.fontSize = "1rem";
     }
 
-    resultValue.textContent = label;
+    resultEyebrow.textContent = champion ? "Last one standing" : lms ? "Eliminated" : "Result";
+    resultValue.textContent = champion ? champion.label : label;
     resultCard.hidden = false;
     resultCard.style.animation = "none";
     void resultCard.offsetHeight;
     resultCard.style.animation = "";
 
     addHistory(label, color);
-    burstConfetti(color);
-    if (popupToggle.checked) openPopup(label);
+
+    if (champion){
+      // the final winner always pops up, even with the popup switched off
+      stopAuto();
+      hubNumber.textContent = champion.label;
+      openPopup("Last one standing", champion.label);
+      popupStatus.textContent = `${label} was the last one eliminated.`;
+      newRoundBtn.hidden = false;
+      burstConfetti(champion.color);
+      return;
+    }
+    if (!lms) burstConfetti(color);
+    if (popupToggle.checked) openPopup(lms ? "Eliminated" : "We have a winner", label);
     if (autoRolling) startCountdown();
   }
 
@@ -506,7 +558,8 @@
   }
 
   /* ---------------- winner popup ---------------- */
-  function openPopup(label){
+  function openPopup(title, label){
+    popupEyebrow.textContent = title;
     popupValue.textContent = label;
     popupStop.hidden = !autoRolling;
     popupStatus.textContent = "";
@@ -523,6 +576,36 @@
   winnerPopup.addEventListener("click", e => { if (e.target === winnerPopup) closePopup(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closePopup(); });
   popupToggle.addEventListener("change", () => { if (!popupToggle.checked) closePopup(); });
+
+  /* ---------------- last man standing ---------------- */
+  // Crosses out eliminated entries and updates the "left" counter.
+  function markOut(){
+    nameList.querySelectorAll(".chip").forEach((el, i) =>
+      el.classList.toggle("is-out", currentMode === "names" && out.has(i)));
+    swatchList.querySelectorAll(".swatch").forEach((el, i) =>
+      el.classList.toggle("is-out", currentMode === "colors" && out.has(i)));
+
+    const total = currentMode ? allSegments().length : 0;
+    lmsStatus.textContent = lmsToggle.checked && total >= 2
+      ? `${total - out.size} of ${total} still standing`
+      : "";
+    newRoundBtn.hidden = !(lmsToggle.checked && total >= 2 && total - out.size === 1);
+  }
+
+  function newRound(){
+    if (isSpinning) return;
+    stopAuto();
+    out.clear();
+    closePopup();
+    resultCard.hidden = true;
+    hubNumber.textContent = "?";
+    markOut();
+    rebuildWheel();
+    updateSpinAvailability();
+  }
+
+  lmsToggle.addEventListener("change", newRound);
+  newRoundBtn.addEventListener("click", newRound);
 
   /* ---------------- history ---------------- */
   function addHistory(label, color){
@@ -547,7 +630,7 @@
   resizeCanvas();
 
   function burstConfetti(seedColor){
-    const palette = [seedColor, "#d4af37", "#f4d374", "#f3ead2"];
+    const palette = [seedColor, "#00e5ff", "#ff2bd6", "#e6f1ff"];
     const particles = Array.from({ length: 70 }, () => ({
       x: confettiCanvas.width / 2,
       y: confettiCanvas.height * 0.35,
