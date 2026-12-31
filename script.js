@@ -40,7 +40,22 @@
   const confettiCanvas = document.getElementById("confettiCanvas");
   const ctx = confettiCanvas.getContext("2d");
 
+  const popupToggle   = document.getElementById("popupToggle");
+  const winnerPopup   = document.getElementById("winnerPopup");
+  const popupValue    = document.getElementById("popupValue");
+  const popupStatus   = document.getElementById("popupStatus");
+  const popupClose    = document.getElementById("popupClose");
+  const popupStop     = document.getElementById("popupStop");
+  const delayInput    = document.getElementById("delayInput");
+  const delayValue    = document.getElementById("delayValue");
+  const autoBtn       = document.getElementById("autoBtn");
+  const autoStatus    = document.getElementById("autoStatus");
+
   /* ---------------- state ---------------- */
+  let autoRolling = false;
+  let autoTimer = null;          // countdown between auto spins
+  let pendingSpin = null;        // transitionend handler of the running spin
+  let isEditingName = false;
   let currentMode = null;        // 'names' | 'numbers' | 'colors'
   let currentRotation = 0;       // cumulative wheel rotation, degrees
   let isSpinning = false;
@@ -100,6 +115,7 @@
   backBtn.addEventListener("click", closeMode);
 
   function openMode(mode){
+    autoStatus.textContent = "";
     currentMode = mode;
     selectScreen.hidden = true;
     gameScreen.hidden = false;
@@ -132,6 +148,14 @@
   }
 
   function closeMode(){
+    stopAuto();
+    closePopup();
+    // cancel a spin that is still running, so the next table isn't stuck
+    if (pendingSpin){
+      wheelInner.removeEventListener("transitionend", pendingSpin);
+      pendingSpin = null;
+      setSpinning(false);
+    }
     gameScreen.hidden = true;
     selectScreen.hidden = false;
     currentMode = null;
@@ -143,6 +167,7 @@
   nameInput.addEventListener("keydown", e => { if (e.key === "Enter") addName(); });
 
   function addName(){
+    if (isSpinning) return;
     const val = nameInput.value.trim();
     if (!val) return;
     if (names.length >= 24){
@@ -171,23 +196,71 @@
   }
 
   function renderNameList(){
+    isEditingName = false;
     nameList.innerHTML = "";
     names.forEach((n, idx) => {
       const li = document.createElement("li");
       li.className = "chip";
-      li.innerHTML = `<span>${escapeHtml(n)}</span>`;
+
+      const label = document.createElement("button");
+      label.type = "button";
+      label.className = "chip__name";
+      label.title = "Click to edit";
+
       const rm = document.createElement("button");
       rm.type = "button";
-      rm.setAttribute("aria-label", `Remove ${n}`);
+      rm.className = "chip__remove";
       rm.textContent = "×";
       rm.addEventListener("click", () => removeName(idx));
-      li.appendChild(rm);
+
+      const showName = () => {
+        label.textContent = `${names[idx]} ✎`;
+        label.setAttribute("aria-label", `Edit ${names[idx]}`);
+        rm.setAttribute("aria-label", `Remove ${names[idx]}`);
+      };
+      showName();
+      label.addEventListener("click", () => editName(idx, label, showName));
+
+      li.append(label, rm);
       nameList.appendChild(li);
     });
-    clearNamesBtn.disabled = names.length === 0;
+    clearNamesBtn.disabled = names.length === 0 || isSpinning;
     namesHint.textContent = names.length < 2
       ? "Add at least two names to spin."
-      : `${names.length} names on the wheel.`;
+      : `${names.length} names on the wheel. Click a name to edit it.`;
+  }
+
+  // Swaps the chip's name for a text box. Enter or clicking away saves,
+  // Escape cancels, and an empty box keeps the old name.
+  function editName(idx, label, showName){
+    if (isSpinning) return;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "chip__edit";
+    input.maxLength = 20;
+    input.value = names[idx];
+    input.setAttribute("aria-label", "Edit name");
+    label.replaceWith(input);
+    isEditingName = true;
+    input.focus();
+    input.select();
+
+    let done = false;
+    const finish = save => {
+      if (done) return;
+      done = true;
+      isEditingName = false;
+      const val = input.value.trim();
+      if (save && val) names[idx] = val;
+      input.replaceWith(label);
+      showName();
+      rebuildWheel();
+    };
+    input.addEventListener("blur", () => finish(true));
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter"){ e.preventDefault(); finish(true); label.focus(); }
+      if (e.key === "Escape"){ finish(false); label.focus(); }
+    });
   }
 
   /* ---------------- NUMBERS panel ---------------- */
@@ -311,19 +384,32 @@
     if (currentMode === "numbers" && numberSubmode === "custom"){
       ok = Number(minInput.value) < Number(maxInput.value);
     }
-    spinBtn.disabled = !ok || isSpinning;
+    spinBtn.disabled = !ok || isSpinning || autoRolling;
+    autoBtn.disabled = !ok && !autoRolling;
+    if (!ok && autoRolling) stopAuto();
+  }
+
+  function setSpinning(value){
+    isSpinning = value;
+    // no changing the wheel while it is turning
+    document.querySelectorAll(".controls-column .panel button, .controls-column .panel input")
+      .forEach(el => { el.disabled = value; });
+    clearNamesBtn.disabled = value || names.length === 0;
+    updateSpinAvailability();
   }
 
   /* ---------------- spin logic ---------------- */
   spinBtn.addEventListener("click", spin);
+  autoBtn.addEventListener("click", () => autoRolling ? stopAuto() : startAuto());
 
   function spin(){
     if (isSpinning || !currentMode) return;
     updateSpinAvailability();
-    if (spinBtn.disabled) return;
+    if (spinBtn.disabled && !autoRolling) return;
 
-    isSpinning = true;
-    spinBtn.disabled = true;
+    closePopup();
+    autoStatus.textContent = autoRolling ? "Auto rolling…" : "";
+    setSpinning(true);
     resultCard.hidden = true;
 
     const segments = currentSegments();
@@ -341,17 +427,19 @@
 
     hubNumber.textContent = "…";
 
-    const onDone = () => {
+    const onDone = e => {
+      if (e.target !== wheelInner) return;
       wheelInner.removeEventListener("transitionend", onDone);
+      pendingSpin = null;
       const winner = segments[winnerIndex];
       finishSpin(winner.label, winner.color);
     };
+    pendingSpin = onDone;
     wheelInner.addEventListener("transitionend", onDone);
   }
 
   function finishSpin(label, color){
-    isSpinning = false;
-    updateSpinAvailability();
+    setSpinning(false);
 
     hubNumber.textContent = label;
     if (currentMode === "names"){
@@ -370,7 +458,71 @@
 
     addHistory(label, color);
     burstConfetti(color);
+    if (popupToggle.checked) openPopup(label);
+    if (autoRolling) startCountdown();
   }
+
+  /* ---------------- auto roll ---------------- */
+  delayInput.addEventListener("input", () => {
+    delayValue.textContent = `${delayInput.value}s`;
+  });
+
+  function startAuto(){
+    autoRolling = true;
+    autoBtn.textContent = "Stop auto roll";
+    if (isSpinning) updateSpinAvailability();
+    else spin();
+  }
+
+  function stopAuto(){
+    clearInterval(autoTimer);
+    autoRolling = false;
+    autoBtn.textContent = "Start auto roll";
+    autoStatus.textContent = "";
+    popupStatus.textContent = "";
+    popupStop.hidden = true;
+    if (currentMode) updateSpinAvailability();
+  }
+
+  // Waits the chosen number of seconds after a result, then spins again.
+  function startCountdown(){
+    clearInterval(autoTimer);
+    let left = Number(delayInput.value);
+    const show = () => {
+      const text = isEditingName ? "Paused while you edit a name" : `Next spin in ${left}s`;
+      autoStatus.textContent = text;
+      popupStatus.textContent = text;
+    };
+    show();
+    autoTimer = setInterval(() => {
+      if (!isEditingName) left--;
+      if (left <= 0){
+        clearInterval(autoTimer);
+        spin();
+      } else {
+        show();
+      }
+    }, 1000);
+  }
+
+  /* ---------------- winner popup ---------------- */
+  function openPopup(label){
+    popupValue.textContent = label;
+    popupStop.hidden = !autoRolling;
+    popupStatus.textContent = "";
+    winnerPopup.hidden = false;
+    popupClose.focus();
+  }
+
+  function closePopup(){
+    winnerPopup.hidden = true;
+  }
+
+  popupClose.addEventListener("click", closePopup);
+  popupStop.addEventListener("click", () => { stopAuto(); closePopup(); });
+  winnerPopup.addEventListener("click", e => { if (e.target === winnerPopup) closePopup(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closePopup(); });
+  popupToggle.addEventListener("change", () => { if (!popupToggle.checked) closePopup(); });
 
   /* ---------------- history ---------------- */
   function addHistory(label, color){
