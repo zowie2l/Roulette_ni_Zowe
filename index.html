@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>The Gilded Wheel &mdash; Roulette Parlour</title>
+<title>The Gilded Wheel &mdash; Spin System</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,13 +16,13 @@
   <header class="marquee">
     <div class="marquee__bulbs" aria-hidden="true"></div>
     <h1 class="marquee__title">THE WHEEL OF FORTUNE</h1>
-    <p class="marquee__subtitle">choose your table &middot; place your fate</p>
+    <p class="marquee__subtitle">select a mode &middot; run the randomizer</p>
     <div class="marquee__bulbs" aria-hidden="true"></div>
   </header>
 
   <!-- SELECTION SCREEN -->
   <section id="selectScreen" class="select-screen">
-    <p class="select-screen__eyebrow">Three tables are open tonight</p>
+    <p class="select-screen__eyebrow">// 3 modes online</p>
 
     <div class="plaques">
       <button class="plaque" data-mode="names">
@@ -31,7 +31,7 @@
         </span>
         <span class="plaque__label">Names</span>
         <span class="plaque__desc">Spin a guest list. Pick who goes first, who pays, who's it.</span>
-        <span class="plaque__cta">Enter table &rarr;</span>
+        <span class="plaque__cta">Launch &rarr;</span>
       </button>
 
       <button class="plaque" data-mode="numbers">
@@ -40,7 +40,7 @@
         </span>
         <span class="plaque__label">Numbers</span>
         <span class="plaque__desc">A true European wheel, 0 through 10, or set your own range.</span>
-        <span class="plaque__cta">Enter table &rarr;</span>
+        <span class="plaque__cta">Launch &rarr;</span>
       </button>
 
       <button class="plaque" data-mode="colors">
@@ -48,8 +48,8 @@
           <svg viewBox="0 0 64 64" fill="none"><path d="M32 8 L54 46 H10 Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="34" r="6" stroke="currentColor" stroke-width="3"/></svg>
         </span>
         <span class="plaque__label">Colors</span>
-        <span class="plaque__desc">Eight hues on the felt. Let chance paint the winner.</span>
-        <span class="plaque__cta">Enter table &rarr;</span>
+        <span class="plaque__desc">Eight neon colors. Let chance pick the winner.</span>
+        <span class="plaque__cta">Launch &rarr;</span>
       </button>
     </div>
   </section>
@@ -57,7 +57,7 @@
   <!-- GAME SCREEN -->
   <section id="gameScreen" class="game-screen" hidden>
     <div class="game-screen__top">
-      <button id="backBtn" class="ghost-btn">&larr; Leave table</button>
+      <button id="backBtn" class="ghost-btn">&larr; Exit</button>
       <h2 id="gameTitle" class="game-screen__title"></h2>
       <span class="game-screen__spacer" aria-hidden="true"></span>
     </div>
@@ -84,6 +84,12 @@
         <!-- SPIN OPTIONS -->
         <div class="spin-options">
           <label class="check">
+            <input type="checkbox" id="lmsToggle">
+            <span>Last man standing</span>
+          </label>
+          <p class="spin-options__status" id="lmsStatus" aria-live="polite"></p>
+          <button type="button" id="newRoundBtn" class="chip-btn" hidden>New round</button>
+          <label class="check">
             <input type="checkbox" id="popupToggle" checked>
             <span>Show winner popup</span>
           </label>
@@ -96,7 +102,7 @@
         </div>
 
         <div class="result-card" id="resultCard" hidden>
-          <p class="result-card__eyebrow">The wheel has spoken</p>
+          <p class="result-card__eyebrow" id="resultEyebrow">Result</p>
           <p class="result-card__value" id="resultValue"></p>
         </div>
       </div>
@@ -139,7 +145,7 @@
 
         <!-- COLORS PANEL -->
         <div class="panel" id="colorsPanel" hidden>
-          <h3 class="panel__title">Palette on the felt</h3>
+          <h3 class="panel__title">Color palette</h3>
           <ul class="swatch-list" id="swatchList"></ul>
           <p class="panel__hint">Every spin lands on one of the eight house colors.</p>
         </div>
@@ -158,7 +164,7 @@
   <!-- WINNER POPUP -->
   <div class="popup" id="winnerPopup" role="dialog" aria-modal="true" aria-labelledby="popupValue" hidden>
     <div class="popup__card">
-      <p class="result-card__eyebrow">We have a winner</p>
+      <p class="result-card__eyebrow" id="popupEyebrow">We have a winner</p>
       <p class="popup__value" id="popupValue"></p>
       <p class="spin-options__status" id="popupStatus"></p>
       <div class="popup__actions">
