@@ -150,6 +150,28 @@
           <p class="panel__hint">Every spin lands on one of the eight house colors.</p>
         </div>
 
+        <div class="history settings">
+          <h3 class="panel__title">Wheel settings</h3>
+          <label class="setting">
+            <span>Color theme</span>
+            <select id="themeSelect">
+              <option value="rainbow">Rainbow</option>
+              <option value="candy">Candy</option>
+              <option value="sunset">Sunset</option>
+              <option value="ocean">Ocean</option>
+              <option value="classic">Classic neon</option>
+            </select>
+          </label>
+          <label class="setting">
+            <span>Wheel font size: <strong id="fontValue">100%</strong></span>
+            <input type="range" id="fontInput" min="70" max="220" step="10" value="100">
+          </label>
+          <label class="check">
+            <input type="checkbox" id="soundToggle" checked>
+            <span>Drum roll sound</span>
+          </label>
+        </div>
+
         <div class="history">
           <h3 class="panel__title">Recent spins</h3>
           <ul class="history__list" id="historyList">
