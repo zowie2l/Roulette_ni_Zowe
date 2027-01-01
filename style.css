@@ -298,12 +298,12 @@ input{ font-family: inherit; }
 .wheel-slice-label{
   position:absolute;
   top: 50%; left: 50%;
-  width: 78%;
+  width: 50%;
   height: 0;
   display:flex;
   align-items:center;
   justify-content:center;
-  padding-left: 10%;             /* clears the hub so text never sits behind it */
+  padding: 0 2% 0 10%;           /* clears the hub and the rim */
   box-sizing: border-box;
   transform-origin: 0 0;         /* pivot lives exactly at the wheel's center */
   font-family: var(--font-mono);
@@ -688,6 +688,20 @@ button:focus-visible, input:focus-visible{
   outline: 2px solid var(--accent-bright);
   outline-offset: 2px;
 }
+
+/* ---------- wheel settings ---------- */
+.settings{ display:flex; flex-direction:column; gap: 14px; font-size: 0.8rem; color: var(--text-dim); }
+.settings .panel__title{ margin: 0; }
+.setting{ display:flex; flex-direction:column; gap: 6px; }
+.setting select{
+  background: var(--ink);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 9px 10px;
+  font-family: var(--font-mono);
+}
+.setting input{ accent-color: var(--accent); width: 100%; }
 
 /* ============================================================
    TECH THEME
