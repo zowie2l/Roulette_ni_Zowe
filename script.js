@@ -57,6 +57,24 @@
   const resultEyebrow = document.getElementById("resultEyebrow");
   const popupEyebrow  = document.getElementById("popupEyebrow");
 
+  const themeSelect   = document.getElementById("themeSelect");
+  const fontInput     = document.getElementById("fontInput");
+  const fontValue     = document.getElementById("fontValue");
+  const soundToggle   = document.getElementById("soundToggle");
+
+  const THEMES = {
+    rainbow: ["#ff3b30", "#ff8c00", "#ffd60a", "#34c759", "#00c7ff", "#3b6bff", "#af52de", "#ff2d92"],
+    candy:   ["#ff70a6", "#ffd670", "#70d6ff", "#caffbf", "#c8a2ff", "#ff9770"],
+    sunset:  ["#6a0572", "#ab2567", "#e63946", "#f77f00", "#fcbf49"],
+    ocean:   ["#03045e", "#0077b6", "#00b4d8", "#90e0ef", "#2a9d8f"]
+  };
+
+  // dark text on light slices, white text on dark ones
+  function textColor(hex){
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+    return (r * 299 + g * 587 + b * 114) / 1000 > 140 ? "#040611" : "#ffffff";
+  }
+
   /* ---------------- state ---------------- */
   const out = new Set();         // positions knocked out in last man standing
   let autoRolling = false;
@@ -163,6 +181,7 @@
     if (pendingSpin){
       wheelInner.removeEventListener("transitionend", pendingSpin);
       pendingSpin = null;
+      stopDrumRoll();
       setSpinning(false);
     }
     gameScreen.hidden = true;
@@ -347,8 +366,11 @@
       .map((seg, id) => ({ ...seg, id }))
       .filter(seg => !out.has(seg.id));
     // recolor so neighbors never match after a slice is removed
-    if (out.size && currentMode === "names"){
-      const colors = assignColorsNoAdjacent(left.length, NAME_PALETTE);
+    // the Colors table keeps its own colors, since they are the results
+    const palette = THEMES[themeSelect.value] ||
+      (out.size && currentMode === "names" ? NAME_PALETTE : null);
+    if (palette && currentMode !== "colors"){
+      const colors = assignColorsNoAdjacent(left.length, palette);
       left.forEach((seg, i) => { seg.color = colors[i]; });
     }
     return left;
@@ -396,7 +418,11 @@
         // label div is pivoted at the wheel's exact center (see CSS transform-origin),
         // so a single rotate places it radially along its slice — no counter-rotate needed.
         label.style.transform = `rotate(${mid - 90}deg)`;
-        label.style.fontSize = seg.label.length > 10 ? "0.58rem" : segments.length > 40 ? "0.56rem" : segments.length > 24 ? "0.62rem" : "0.72rem";
+        const size = seg.label.length > 10 ? 0.58 : segments.length > 40 ? 0.56 : segments.length > 24 ? 0.62 : 0.72;
+        label.style.fontSize = `${size * fontInput.value / 100}rem`;
+        label.style.color = textColor(seg.color);
+        label.style.textShadow = "none";
+        label.dataset.size = size;
         const span = document.createElement("span");
         span.textContent = seg.label;
         label.appendChild(span);
@@ -455,6 +481,7 @@
     currentRotation += fullSpins * 360 + delta;
 
     wheelInner.style.transform = `rotate(${currentRotation}deg)`;
+    startDrumRoll();
 
     hubNumber.textContent = "…";
 
@@ -480,6 +507,8 @@
     }
     setSpinning(false);
     markOut();
+    stopDrumRoll();
+    playCrash();
 
     hubNumber.textContent = label;
     if (currentMode === "names"){
@@ -606,6 +635,101 @@
 
   lmsToggle.addEventListener("change", newRound);
   newRoundBtn.addEventListener("click", newRound);
+
+  /* ---------------- wheel settings ---------------- */
+  themeSelect.addEventListener("change", () => { if (!isSpinning) rebuildWheel(); });
+  fontInput.addEventListener("input", () => {
+    fontValue.textContent = `${fontInput.value}%`;
+    // resize in place so it also works while the wheel is turning
+    wheelInner.querySelectorAll(".wheel-slice-label").forEach(label => {
+      const base = Number(label.dataset.size);
+      label.style.fontSize = `${base * fontInput.value / 100}rem`;
+    });
+  });
+
+  /* ---------------- sound ---------------- */
+  // Put drumroll.mp3 and crash.mp3 next to index.html to use your own sounds.
+  // If a file is missing, a sound made in the browser is used instead.
+  const clips = {};
+
+  async function loadClip(name){
+    try {
+      const response = await fetch(`${name}.mp3`);
+      if (!response.ok) return;
+      const decoder = new OfflineAudioContext(1, 1, 44100);
+      clips[name] = await decoder.decodeAudioData(await response.arrayBuffer());
+    } catch { /* keep the built-in sound */ }
+  }
+  loadClip("drumroll");
+  loadClip("crash");
+
+  function playClip(name, output, loop){
+    const source = audio.createBufferSource();
+    source.buffer = clips[name];
+    source.loop = loop;   // a short drum roll repeats until the wheel stops
+    source.connect(output);
+    source.start();
+    return source;
+  }
+
+  let audio = null;      // created on the first spin, after a click
+  let drumGain = null;
+  let drumSource = null; // your drumroll.mp3 while it plays
+
+  function noiseHit(output, time, length, volume, filterType, frequency){
+    const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * length), audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++){
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2);
+    }
+    const source = audio.createBufferSource();
+    const filter = audio.createBiquadFilter();
+    const gain = audio.createGain();
+    source.buffer = buffer;
+    filter.type = filterType;
+    filter.frequency.value = frequency;
+    gain.gain.value = volume;
+    source.connect(filter).connect(gain).connect(output);
+    source.start(time);
+  }
+
+  function startDrumRoll(){
+    stopDrumRoll();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!soundToggle.checked || !Ctx) return;
+    audio = audio || new Ctx();
+    audio.resume();
+    drumGain = audio.createGain();
+    drumGain.connect(audio.destination);
+    if (clips.drumroll){
+      drumSource = playClip("drumroll", drumGain, true);
+      return;
+    }
+
+    const length = 4.2;  // same as the wheel's spin time in style.css
+    for (let t = 0; t < length; t += 0.045){
+      const volume = 0.2 + 0.6 * (t / length) + Math.random() * 0.1; // builds up
+      noiseHit(drumGain, audio.currentTime + t, 0.09, volume, "lowpass", 1800);
+    }
+  }
+
+  function stopDrumRoll(){
+    if (drumSource) drumSource.stop();
+    drumSource = null;
+    if (drumGain) drumGain.disconnect();
+    drumGain = null;
+  }
+
+  function playCrash(){
+    if (!soundToggle.checked || !audio) return;
+    if (clips.crash){
+      playClip("crash", audio.destination, false);
+      return;
+    }
+    noiseHit(audio.destination, audio.currentTime, 1.2, 0.7, "highpass", 3000);
+  }
+
+  soundToggle.addEventListener("change", () => { if (!soundToggle.checked) stopDrumRoll(); });
 
   /* ---------------- history ---------------- */
   function addHistory(label, color){
